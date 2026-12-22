@@ -5,7 +5,6 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult, TextContent
 
-
 from pr_intelligence.schemas.pr import FileContent, PRDiff, PRMetadata, RepoTree
 
 
