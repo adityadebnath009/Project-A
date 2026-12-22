@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,10 +15,20 @@ class Settings(BaseSettings):
     max_diff_chars:int = Field(default=60_000, gt=0)
     max_context_files:int = Field(default=3, ge=0)
     max_file_chars:int = Field(default=20_000, gt=0)
+    llm_provider: Literal["openai", "groq", "gemini"] = "openai"
+    llm_model: str = ""
+    llm_timeout_seconds: float = Field(default=45.0, gt=0)
+    openai_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
+    mcp_server_url: str = "http://127.0.0.1:8003/mcp"
+    code_review_host: str = "127.0.0.1"
+    code_review_port: int = Field(default=8001, gt=0, lt=65535)
+    code_review_public_url: str = "http://127.0.0.1:8001"
 
     
     
-    @field_validator("github_token", mode="before")
+    @field_validator("github_token", "openai_api_key", "gemini_api_key","groq_api_key",mode="before")
     @classmethod
     def empty_token_to_none(cls, v):
         if isinstance(v, str) and not v.strip():

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from enum import Enum
+from typing import TypedDict
 
 from pydantic import BaseModel, Field
 
-from pr_intelligence.schemas.pr import PRDiff, PRMetadata
+from pr_intelligence.schemas.pr import FileContent, PRDiff, PRMetadata
 
 
 class Severity(str, Enum):
