@@ -32,7 +32,10 @@ class Settings(BaseSettings):
     security_public_url: str = "http://127.0.0.1:8002"
 
 
-
+    orchestrator_host: str = "127.0.0.1"
+    orchestrator_port: int = Field(default=8000, gt=0, le=65535)
+    specialist_agent_urls: str = "http://127.0.0.1:8001,http://127.0.0.1:8002"
+    agent_timeout_seconds: float = Field(default=60.0, gt=0)
     
     
     @field_validator("github_token", "openai_api_key", "gemini_api_key","groq_api_key",mode="before")
@@ -41,6 +44,14 @@ class Settings(BaseSettings):
         if isinstance(v, str) and not v.strip():
             return None
         return v
+
+    def parsed_specialist_urls(self) -> list[str]:
+        return [
+            url.strip().rstrip("/")
+            for url in self.specialist_agent_urls.split(",")
+            if url.strip()
+    ]
+    
 
 
 @lru_cache
