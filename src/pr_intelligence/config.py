@@ -22,9 +22,16 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
     mcp_server_url: str = "http://127.0.0.1:8003/mcp"
+
     code_review_host: str = "127.0.0.1"
     code_review_port: int = Field(default=8001, gt=0, lt=65535)
     code_review_public_url: str = "http://127.0.0.1:8001"
+
+    security_host: str = "127.0.0.1"
+    security_port: int = Field(default=8002, gt=0, lt=65535)
+    security_public_url: str = "http://127.0.0.1:8002"
+
+
 
     
     
