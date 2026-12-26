@@ -14,7 +14,7 @@ from pr_intelligence.config import Settings
 
 
 class LLMError(Exception):
-    def __int__(self, message):
+    def __init__(self, message: str) -> None:
         self.message = message
         super().__init__(message)
 
@@ -22,27 +22,37 @@ class LLMError(Exception):
 def build_chat_model(settings: Settings) -> BaseChatModel:
     provider = settings.llm_provider.strip()
     model = settings.llm_model.strip()
-    
-    llm = None
-    if model is None:
-        raise LLMError("The model provider is not provided.")
-    if provider=="openai":
+
+    if not model:
+        raise LLMError("LLM_MODEL must be configured.")
+    if provider == "openai":
         if settings.openai_api_key is None:
             raise LLMError("OpenAI api key is not configured")
-        llm = ChatOpenAI(model=model, api_key=settings.openai_api_key, timeout=settings.llm_timeout_seconds)
+        return ChatOpenAI(
+            model=model,
+            api_key=settings.openai_api_key,
+            temperature=0,
+            timeout=settings.llm_timeout_seconds,
+        )
 
-    elif provider=="gemini":
+    if provider == "gemini":
         if settings.gemini_api_key is None:
             raise LLMError("Gemini API Key is not configured")
-        llm = ChatGoogleGenerativeAI(model=model, google_api_key = settings.gemini_api_key)
-        
-    else:
-        if settings.groq_api_key is None:
-                    raise LLMError("Groq API Key is not configured")
-        llm = ChatGroq(model=model, api_key=settings.groq_api_key, timeout=settings.llm_timeout_seconds)
-    
+        return ChatGoogleGenerativeAI(
+            model=model,
+            google_api_key=settings.gemini_api_key,
+            temperature=0,
+            timeout=settings.llm_timeout_seconds,
+        )
 
-    return llm
+    if settings.groq_api_key is None:
+        raise LLMError("Groq API Key is not configured")
+    return ChatGroq(
+        model=model,
+        api_key=settings.groq_api_key,
+        temperature=0,
+        timeout=settings.llm_timeout_seconds,
+    )
 def _coerce_schema[T: BaseModel](result: object, schema: type[T]) -> T:
     if isinstance(result, schema):
         return result

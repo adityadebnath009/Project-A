@@ -1,0 +1,73 @@
+# VCS and Docker metadata
+.git/
+.gitignore
+.dockerignore
+.github/
+.hg/
+.svn/
+
+# Local environments and secrets
+.venv/
+venv/
+env/
+.env
+.env.*
+!.env.example
+.direnv/
+.aws/
+.azure/
+.config/gcloud/
+.ssh/
+.kube/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Python caches and generated artifacts
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.pytype/
+.tox/
+.nox/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.egg-info/
+.eggs/
+dist/
+build/
+pip-wheel-metadata/
+
+# Test and development-only content
+# tests/
+
+# Editors and operating systems
+.DS_Store
+**/.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+.cache/
+**/.cache/
+.temp/
+tmp/
+
+# Other package-manager caches
+.uv/
+node_modules/
