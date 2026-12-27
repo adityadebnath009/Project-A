@@ -1,0 +1,30 @@
+# Production override for Oracle Cloud (or any public VM).
+# Usage:
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+#
+# - Removes public host ports from mcp-server, agents, and orchestrator so only
+#   Nginx (port 80) is reachable from outside the Docker network.
+# - Adds restart: unless-stopped so services recover after crashes or reboots.
+# Note: !reset and !override require Docker Compose v2.24.4+.
+
+services:
+  mcp-server:
+    ports: !reset []
+    restart: unless-stopped
+
+  code-review-agent:
+    ports: !reset []
+    restart: unless-stopped
+
+  security-agent:
+    ports: !reset []
+    restart: unless-stopped
+
+  orchestrator:
+    ports: !reset []
+    restart: unless-stopped
+
+  frontend:
+    ports: !override
+      - "80:80"
+    restart: unless-stopped
