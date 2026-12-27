@@ -136,15 +136,16 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
           <div className="flex flex-col items-start lg:col-span-5">
             <div className="font-label mb-6 flex items-center gap-2 text-xs tracking-tight text-[#90949c]">
               <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#dafa9c]" />
-              <span>$ a2a:2 agents · mcp:4 read-only tools</span>
+              <span>$ a2a:3 agents · mcp:4 read-only tools</span>
             </div>
             <h1 className="font-headline mb-6 text-5xl leading-[0.98] text-[#f2f3f5] sm:text-6xl lg:text-[76px]">
               Code review wired through open protocols.
             </h1>
             <p className="font-body mb-8 max-w-xl text-base leading-[1.6] text-[#90949c]">
-              Independent Code Review and Security agents execute in parallel
-              over A2A, inspect context via a shared read-only MCP server, and
-              verify every finding against real diff lines.
+              Independent Code Review, Security, and Guidelines agents execute
+              in parallel over A2A, inspect context via a shared read-only MCP
+              server, and verify every finding and rule quote against real
+              source text.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <button
@@ -262,6 +263,10 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                   <span>
                     <span className="text-[#4ade80]">✓</span> security-agent{" "}
                     <span className="text-[#f2f3f5]">7.3s</span>
+                  </span>
+                  <span>
+                    <span className="text-[#4ade80]">✓</span> guidelines-agent{" "}
+                    <span className="text-[#f2f3f5]">4.1s</span>
                   </span>
                 </div>
                 <span className="text-[#f2f3f5]">0 dropped</span>
@@ -434,6 +439,10 @@ export function LandingPage({ onNavigate }: LandingPageProps) {
                 <div className="flex items-center justify-between gap-6 rounded-[4px] border border-hairline bg-[#0f0f0f] px-4 py-2.5">
                   <span className="text-[#f2f3f5]">Security Agent</span>
                   <span className="text-[#dafa9c]">:8002</span>
+                </div>
+                <div className="flex items-center justify-between gap-6 rounded-[4px] border border-hairline bg-[#0f0f0f] px-4 py-2.5">
+                  <span className="text-[#f2f3f5]">Guidelines Agent</span>
+                  <span className="text-[#dafa9c]">:8004</span>
                 </div>
               </div>
 

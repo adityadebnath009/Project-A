@@ -14,9 +14,9 @@ Built around real **Agent2Agent (A2A)** interoperability, a shared read-only **M
 
 ## What It Does
 
-PR Intelligence takes a public GitHub pull request URL and produces a **consolidated, evidence-grounded review report** covering both functional code quality and application security.
+PR Intelligence takes a public GitHub pull request URL and produces a **consolidated, evidence-grounded review report** covering functional code quality, application security, and repository contribution guidelines.
 
-Instead of feeding a raw diff into a single prompt, the system coordinates **independent specialist agents** over open protocols, retrieves only the repository context needed, **fact-checks every finding against real code lines**, deduplicates overlapping results, and degrades gracefully whenever a component fails or times out.
+Instead of feeding a raw diff into a single prompt, the system coordinates **independent specialist agents** over open protocols, retrieves only the repository context needed, **fact-checks every finding and guideline quote against real source text**, deduplicates overlapping results, and degrades gracefully whenever a component fails or times out.
 
 </div>
 
@@ -35,39 +35,53 @@ flowchart TD
     Orch -->|"1. Validate PR URL"| Parser["URL Parser"]
     Orch -->|"2. Dynamic A2A Discovery<br/>/.well-known/agent-card.json"| CR["Code Review Agent<br/>(Independent A2A Service)"]
     Orch -->|"2. Dynamic A2A Discovery<br/>/.well-known/agent-card.json"| SEC["Security Agent<br/>(Independent A2A Service)"]
+    Orch -->|"2. Dynamic A2A Discovery<br/>/.well-known/agent-card.json"| GUIDE["Guidelines Agent<br/>(Independent A2A Service)"]
 
     Orch -->|"3. Fetch PR metadata + diff once<br/>MCP Streamable HTTP (/mcp)"| MCP["Shared GitHub MCP Server<br/>(Read-Only, Holds Token)"]
 
     Orch ==>|"4. Concurrent A2A Delegation<br/>JSON-RPC /a2a"| CR
     Orch ==>|"4. Concurrent A2A Delegation<br/>JSON-RPC /a2a"| SEC
+    Orch ==>|"4. Concurrent A2A Delegation<br/>JSON-RPC /a2a"| GUIDE
 
     CR -->|"5. Follow-up context<br/>(0–3 files at head SHA)"| MCP
     SEC -->|"5. Follow-up context<br/>(0–3 files at head SHA)"| MCP
+    GUIDE -->|"5. Tree + CONTRIBUTING guide<br/>(pinned to base branch)"| MCP
 
     MCP -->|"Read-Only REST"| GH[("GitHub API")]
 
     CR -.->|"6. A2A Artifact<br/>AgentReviewResult JSON"| Agg["Evidence-First Aggregator<br/>& Report Builder"]
     SEC -.->|"6. A2A Artifact<br/>AgentReviewResult JSON"| Agg
-    Agg --> Report(["Consolidated Report<br/>(Severity Groups, Trace, Markdown, JSON)"])
+    GUIDE -.->|"6. A2A Artifact<br/>GuidelinesResult JSON"| Agg
+    Agg --> Report(["Consolidated Report<br/>(Findings, Guidelines, Trace, Markdown, JSON)"])
 ```
 
 <div align="center">
 
 ### Inside Each Specialist Agent
 
-Each specialist runs an identical **bounded, stateful workflow** inside its own independent process — only its domain prompts, Agent Card, and artifact identity differ.
+The **Code Review** and **Security** specialists share an identical bounded, 2-pass workflow inside their own processes (differing only in prompts, Agent Card, and identity). The **Guidelines Agent** runs a dedicated 1-pass workflow pinned to the repository's **base branch** so a pull request cannot weaken the rules it is checked against.
 
 </div>
 
 ```mermaid
 flowchart LR
-    S(["A2A Task"]) --> Load["load_pr_context<br/>(reuse shared PR<br/>or fetch via MCP)"]
+    S(["A2A Task<br/>(Code / Security)"]) --> Load["load_pr_context<br/>(reuse shared PR<br/>or fetch via MCP)"]
     Load --> Plan["plan_context_requests<br/>(LLM Pass 1:<br/>0–3 extra files)"]
     Plan -->|"requests > 0"| Fetch["fetch_mcp_context<br/>(MCP get_file_content<br/>at head_sha)"]
     Plan -->|"requests == 0"| Analyze["analyze<br/>(LLM Pass 2:<br/>structured findings)"]
     Fetch --> Analyze
     Analyze --> Verify["verify<br/>(deterministic file,<br/>line & evidence check)"]
     Verify --> E(["Verified A2A<br/>Artifact"])
+```
+
+```mermaid
+flowchart LR
+    GS(["A2A Task<br/>(Guidelines)"]) --> GLoad["load_pr_context"]
+    GLoad --> GFind["find_and_fetch_guidelines<br/>(get_repository_tree +<br/>direct probe fallback<br/>at base_branch)"]
+    GFind -->|"not found"| GEnd(["found: false<br/>(0 LLM calls)"])
+    GFind -->|"CONTRIBUTING.*"| GEval["evaluate_guidelines<br/>(1 LLM call:<br/>pass / fail / unknown)"]
+    GEval --> GVer["verify_guidelines<br/>(deterministic quote<br/>grounding check)"]
+    GVer --> GOut(["Verified<br/>GuidelinesResult"])
 ```
 
 ---
@@ -94,19 +108,20 @@ A **deterministic coordinator** (no LLM calls) responsible for the entire review
 - **Strict URL validation:** Parses and allows only valid `github.com` pull request URLs (rejects spoofed hosts, traversal paths, non-PR URLs, and invalid numbers).
 - **Dynamic discovery:** Queries each specialist's standard `/.well-known/agent-card.json` endpoint to learn its capabilities and `/a2a` endpoint dynamically.
 - **Fetch once, share widely:** Retrieves PR metadata and line-numbered diff once via MCP and embeds them in the A2A task payload to avoid redundant GitHub requests.
-- **Concurrent execution:** Dispatches A2A tasks to both specialists in parallel with per-agent timeouts.
+- **Concurrent execution:** Dispatches A2A tasks to all three specialists in parallel with per-agent timeouts, routing each returned artifact by advertised skill ID (`AgentReviewResult` vs. `GuidelinesResult`).
 - **Fault isolation:** If a specialist is unreachable, crashes, times out, or returns an invalid artifact, the healthy specialist's results still flow into the final report.
 - **Traceability:** Generates a `trace_id` propagated across services and records per-agent status, latency, counts, dropped findings, and errors.
 
 #### 2. Specialist Agents
-Both specialists are **independent, isolated services** with zero imports between them and strictly non-overlapping review domains:
+All three specialists are **independent, isolated services** with zero imports between them and strictly non-overlapping domains:
 
 | Agent | Domain Focus | Explicitly Excluded |
 | --- | --- | --- |
 | **Code Review Agent** | Logic errors, wrong conditions, edge cases, exception handling, regressions, maintainability | Security vulnerabilities, injection, auth/authz, secrets |
 | **Security Agent** | Injection flaws (SQLi, command, XSS, SSRF, traversal), authentication/authorization, secret exposure, insecure input/deserialization, unsafe configuration | General style, naming, formatting, non-security refactoring |
+| **Guidelines Agent** | Checks the PR against the repository's `CONTRIBUTING` guide fetched from the **base branch** (`pass` / `fail` / `unknown` rule checklist) | Code/security bugs, rules requiring CI/tests (marked `unknown`), merge verdicts |
 
-A specialist receives PR context over A2A, executes **at most 2 LLM calls** and **at most 3 MCP file fetches** (pinned to `head_sha`), validates outputs deterministically, and returns a structured artifact.
+The Code Review and Security specialists execute **at most 2 LLM calls** and **at most 3 MCP file fetches** (pinned to `head_sha`). The Guidelines Agent inspects `get_repository_tree` (falling back to direct priority probes when large repo trees fail or truncate), skips the LLM completely when no guide exists, otherwise makes **1 LLM call** and deterministically verifies every quoted rule against the base-branch document.
 
 #### 3. Shared Read-Only GitHub MCP Server & Client
 One centralized MCP server exposes **exactly four read-only tools** over Streamable HTTP:
@@ -136,8 +151,9 @@ Rather than dumping entire repositories or adding unnecessary vector storage, th
 ### Protocol vs. Application Data
 
 - **A2A** owns transport, discovery, task state transitions, and artifact envelopes.
-- **Structured schemas** validate the JSON payload carried inside each A2A artifact (`ReviewTaskInput` in, `AgentReviewResult` out).
-- Every finding carries a severity (`critical`, `high`, `medium`, `low`, `informational`), file, optional line (`null` allowed for whole-file issues), category, verbatim quoted `evidence`, recommendation, deterministic `verified` flag, and contributing `sources`.
+- **Structured schemas** validate the JSON payload carried inside each A2A artifact (`ReviewTaskInput` in; `AgentReviewResult` for code/security reviews, `GuidelinesResult` for contribution guidelines).
+- Every code/security finding carries a severity (`critical`, `high`, `medium`, `low`, `informational`), file, optional line (`null` allowed for whole-file issues), category, verbatim quoted `evidence`, recommendation, deterministic `verified` flag, and contributing `sources`.
+- Every guideline check stays cleanly separated in `guidelines.checks[]` with `rule`, `status` (`pass`, `fail`, or `unknown`), verbatim `guideline_quote`, PR `evidence`, `note`, and deterministic `verified` flag.
 
 ---
 
@@ -164,6 +180,8 @@ Model output is never trusted blindly. The LLM outputs a **`RawFinding`** schema
 
 Findings failing any check are **dropped**, and the count is surfaced transparently as `dropped_unverified_count`.
 
+The **Guidelines Agent** applies the same anti-hallucination discipline via a **quote gate**: any rule whose `guideline_quote` does not match actual text inside the fetched base-branch `CONTRIBUTING` document (after whitespace/case normalization or ≥ 70% overlap for multi-word quotes) is dropped and counted in `dropped_unverified_count`.
+
 ---
 
 ### Evidence-First Deduplication & Honest Reporting
@@ -177,7 +195,7 @@ Two findings merge only when:
 
 When merged, the aggregator keeps the **higher severity**, retains the richer evidence and recommendation, and combines contributing `sources`.
 
-`overall_status` strictly reflects **execution health** (`complete`, `partial`, or `failed`) — the system intentionally does **not** issue merge approvals or compliance verdicts, because it does not execute test suites, inspect CI, or validate repository contribution guidelines.
+`overall_status` strictly reflects **execution health** (`complete`, `partial`, or `failed`) — the system intentionally does **not** issue merge approvals or compliance verdicts, because it does not execute test suites or inspect CI. Guideline checks requiring test runs, CI status, or human judgment are marked `unknown`.
 
 ---
 
@@ -209,7 +227,6 @@ When merged, the aggregator keeps the **higher severity**, retains the richer ev
 Because discovery, execution, and tooling sit behind **A2A** and **MCP**, future capabilities extend the system without redesigning the core:
 
 - **Evaluation suite:** Golden diff fixtures measuring recall, false-positive rate, grounding rate, prompt-injection resistance, and latency across models.
-- **Contribution guideline checks:** Fetching repository `CONTRIBUTING` rules via the existing MCP `get_file_content` tool.
 - **Logical grouping & dependency ordering:** Organizing findings into feature cohorts and foundational-first walkthroughs.
 - **Bounded 1-hop specialist escalation:** Strictly one-way, cycle-free escalation (e.g., Code Review → Security) with a fail-open timeout.
 - **Additional specialist agents:** Independently deployed A2A services (including agents built in other frameworks) registered purely by URL.

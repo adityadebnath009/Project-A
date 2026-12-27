@@ -163,7 +163,7 @@ export function ReviewPage({ onResultsChange, resetSignal }: ReviewPageProps) {
             </h1>
             <p className="font-body text-[18px] leading-[1.6] text-[#90949c]">
               Enter any public GitHub pull request URL. Analysis runs read-only
-              across Code Review and Security agents.
+              across Code Review, Security, and Guidelines agents.
             </p>
           </div>
 
@@ -323,7 +323,7 @@ export function ReviewPage({ onResultsChange, resetSignal }: ReviewPageProps) {
                 Concurrent A2A agents
               </div>
               <div className="font-body text-[13px] leading-relaxed text-[#90949c]">
-                Code Review and Security run in parallel
+                Code Review, Security, and Guidelines run in parallel
               </div>
             </div>
             <div className="p-4">
@@ -331,7 +331,7 @@ export function ReviewPage({ onResultsChange, resetSignal }: ReviewPageProps) {
                 Verified evidence
               </div>
               <div className="font-body text-[13px] leading-relaxed text-[#90949c]">
-                Every finding checked against real diff lines
+                Diff lines and base-branch rule quotes verified
               </div>
             </div>
           </div>
@@ -405,8 +405,8 @@ export function ReviewPage({ onResultsChange, resetSignal }: ReviewPageProps) {
 
           {/* Slim Bottom Monospace Disclaimer */}
           <p className="font-label text-xs text-[#90949c]">
-            // read-only automated review. does not run tests, check ci, or
-            validate contribution guidelines.
+            // read-only automated review. checks contribution guidelines from
+            the base branch. does not run tests or check ci.
           </p>
         </div>
       </main>
