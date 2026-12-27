@@ -71,3 +71,4 @@ tmp/
 # Other package-manager caches
 .uv/
 node_modules/
+frontend/
