@@ -15,6 +15,19 @@ class MCPClientError(Exception):
         self.message = message
         super().__init__(message)
 
+_MAX_SSE_EVENT_SIZE = 16 * 1024 * 1024  # 16 MB for large recursive repo trees
+
+
+def _format_exception(exc: BaseException) -> str:
+    """Unwrap ExceptionGroup/TaskGroup wrappers so real root errors surface."""
+    if isinstance(exc, BaseExceptionGroup):
+        leaves: list[str] = []
+        for sub in exc.exceptions:
+            leaves.append(_format_exception(sub))
+        return "; ".join(leaves) or str(exc)
+    return str(exc)
+
+
 def _extract_error_text(result: CallToolResult) -> str:
     parts = [
         block.text for block in result.content if isinstance(block, TextContent)
@@ -52,7 +65,10 @@ class GitHubMCPClient:
     async def list_tools(self) -> list[str]:
         try:
             async with (
-                streamable_http_client(self._server_url) as (
+                streamable_http_client(
+                    self._server_url,
+                    max_sse_event_size=_MAX_SSE_EVENT_SIZE,
+                ) as (
                     read_stream,
                     write_stream,
                 ),
@@ -62,7 +78,9 @@ class GitHubMCPClient:
                 response = await session.list_tools()
                 return [tool.name for tool in response.tools]
         except Exception as exc:
-            raise MCPClientError(f"Failed to list MCP Tools: {exc}") from exc
+            raise MCPClientError(
+                f"Failed to list MCP Tools: {_format_exception(exc)}"
+            ) from exc
 
     async def _call_tool(
         self,
@@ -70,7 +88,10 @@ class GitHubMCPClient:
         arguments: dict[str, Any],
     ) -> dict[str, Any]:
         try:
-            async with streamable_http_client(self._server_url) as (
+            async with streamable_http_client(
+                self._server_url,
+                max_sse_event_size=_MAX_SSE_EVENT_SIZE,
+            ) as (
                 read_stream,
                 write_stream,
             ), ClientSession(read_stream, write_stream) as session:
@@ -82,7 +103,7 @@ class GitHubMCPClient:
                 )
         except Exception as exc:
             raise MCPClientError(
-                f"Failed to call MCP tool {tool_name!r}: {exc}"
+                f"Failed to call MCP tool {tool_name!r}: {_format_exception(exc)}"
             ) from exc
         return _extract_payload(result, tool_name)
 

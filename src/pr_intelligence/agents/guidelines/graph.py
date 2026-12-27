@@ -166,27 +166,65 @@ def build_guidelines_graph(
 
         return {"metadata": metadata, "diff": diff}
 
+    async def _probe_priority_guides(
+        owner: str, repo: str, base_ref: str
+    ) -> FileContent | None:
+        for candidate in _CONTRIBUTING_PRIORITY:
+            try:
+                return await resolved_mcp.get_file_content(
+                    owner, repo, candidate, base_ref
+                )
+            except MCPClientError:
+                continue
+        return None
+
     async def find_and_fetch_guidelines(state: GuidelinesState) -> dict[str, Any]:
         task = state["task_input"]
         metadata = _require_metadata(state)
         base_ref = metadata.base_branch  # Always base branch, never head_sha.
 
+        tree_error: str | None = None
+        tree_truncated = False
+        guide_path: str | None = None
+
         try:
             tree = await resolved_mcp.get_repository_tree(
                 task.owner, task.repo, base_ref
             )
+            tree_truncated = tree.truncated
+            guide_path = select_contributing_path(tree.paths)
         except MCPClientError as exc:
-            log_event(logger, "guidelines_tree_failed", ref=base_ref, error=exc.message)
-            return {
-                "final_result": GuidelinesResult(
-                    found=False,
-                    ref_used=base_ref,
-                    summary=f"Could not inspect repository tree on '{base_ref}': {exc.message}",
-                )
-            }
+            tree_error = exc.message
+            log_event(
+                logger,
+                "guidelines_tree_failed",
+                ref=base_ref,
+                error=exc.message,
+            )
 
-        guide_path = select_contributing_path(tree.paths)
         if guide_path is None:
+            if tree_error is not None or tree_truncated:
+                probed = await _probe_priority_guides(
+                    task.owner, task.repo, base_ref
+                )
+                if probed is not None:
+                    log_event(
+                        logger,
+                        "guidelines_found_via_probe",
+                        path=probed.path,
+                        ref=base_ref,
+                    )
+                    return {"doc_file": probed}
+
+            if tree_error is not None:
+                return {
+                    "final_result": GuidelinesResult(
+                        found=False,
+                        ref_used=base_ref,
+                        summary=f"Could not inspect repository tree on '{base_ref}': {tree_error}",
+                    )
+                }
+
             log_event(logger, "guidelines_not_found", ref=base_ref)
             return {
                 "final_result": GuidelinesResult(

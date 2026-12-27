@@ -15,6 +15,7 @@ from pr_intelligence.schemas.pr import (
     RepoTree,
 )
 from pr_intelligence.schemas.report import AgentStatus
+from pr_intelligence.shared.mcp_client import MCPClientError, _format_exception
 from pr_intelligence.schemas.review import (
     GuidelineStatus,
     RawGuidelineCheck,
@@ -219,3 +220,80 @@ async def test_guidelines_agent_skips_llm_when_no_guide_found() -> None:
     assert guidelines.found is False
     assert guidelines.checks == []
     assert model.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_guidelines_agent_falls_back_to_direct_probe_when_tree_fails() -> None:
+    class _FailingTreeMCPClient:
+        def __init__(self) -> None:
+            self.probed_paths: list[str] = []
+            self.file_refs: list[str] = []
+
+        async def get_repository_tree(self, owner: str, repo: str, ref: str) -> RepoTree:
+            raise MCPClientError("SSE event exceeded buffer limit")
+
+        async def get_file_content(
+            self, owner: str, repo: str, path: str, ref: str
+        ) -> FileContent:
+            self.probed_paths.append(path)
+            self.file_refs.append(ref)
+            if path == "CONTRIBUTING.md":
+                content = "Please add unit tests for every behavior change."
+                return FileContent(
+                    owner=owner,
+                    repo=repo,
+                    path=path,
+                    ref=ref,
+                    content=content,
+                    size_bytes=len(content),
+                )
+            raise MCPClientError("Resource not found")
+
+    mcp = _FailingTreeMCPClient()
+    model = _CountingModel(
+        RawGuidelinesEvaluation(
+            summary="Checked via fallback probe.",
+            checks=[
+                RawGuidelineCheck(
+                    rule="Add unit tests",
+                    status=GuidelineStatus.FAIL,
+                    guideline_quote="Please add unit tests for every behavior change.",
+                    evidence="No test files changed.",
+                    note="Missing unit tests.",
+                )
+            ],
+        )
+    )
+    settings = Settings(guidelines_public_url="http://127.0.0.1:8004")
+    app = create_guidelines_app(settings=settings, model=model, mcp_client=mcp)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://127.0.0.1:8004",
+    ) as hc:
+        clients = {"http://127.0.0.1:8004": hc}
+        discovered, _ = await discover_agents(
+            ["http://127.0.0.1:8004"],
+            timeout_seconds=2.0,
+            httpx_clients=clients,
+        )
+        records, _, guidelines = await delegate_reviews(
+            discovered,
+            _sample_task(),
+            timeout_seconds=5.0,
+            httpx_clients=clients,
+        )
+
+    assert records[0].status == AgentStatus.COMPLETED
+    assert guidelines is not None
+    assert guidelines.found is True
+    assert guidelines.file_path == "CONTRIBUTING.md"
+    assert guidelines.ref_used == "main"
+    assert len(guidelines.checks) == 1
+    assert mcp.file_refs == ["main"]
+
+
+def test_format_exception_unwraps_nested_exception_group() -> None:
+    inner = ValueError("SSE event exceeded 1048576 bytes")
+    wrapped = ExceptionGroup("unhandled errors in a TaskGroup", [inner])
+    assert _format_exception(wrapped) == "SSE event exceeded 1048576 bytes"
