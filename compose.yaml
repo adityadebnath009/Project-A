@@ -72,6 +72,32 @@ services:
       retries: 5
       start_period: 10s
 
+  guidelines-agent:
+    build: .
+    ports:
+      - "8004:8004"
+    environment:
+      LLM_PROVIDER: "${LLM_PROVIDER:-openai}"
+      LLM_MODEL: "${LLM_MODEL:-}"
+      LLM_TIMEOUT_SECONDS: "${LLM_TIMEOUT_SECONDS:-45}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      GROQ_API_KEY: "${GROQ_API_KEY:-}"
+      GUIDELINES_HOST: "0.0.0.0"
+      GUIDELINES_PORT: "8004"
+      GUIDELINES_PUBLIC_URL: "http://guidelines-agent:8004"
+      MCP_SERVER_URL: "http://mcp-server:8003/mcp"
+    depends_on:
+      mcp-server:
+        condition: service_healthy
+    command: ["uvicorn", "pr_intelligence.agents.guidelines.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8004"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8004/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   orchestrator:
     build: .
     ports:
@@ -79,7 +105,7 @@ services:
     environment:
       ORCHESTRATOR_HOST: "0.0.0.0"
       ORCHESTRATOR_PORT: "8000"
-      SPECIALIST_AGENT_URLS: "http://code-review-agent:8001,http://security-agent:8002"
+      SPECIALIST_AGENT_URLS: "http://code-review-agent:8001,http://security-agent:8002,http://guidelines-agent:8004"
       AGENT_TIMEOUT_SECONDS: "${AGENT_TIMEOUT_SECONDS:-60}"
       MCP_SERVER_URL: "http://mcp-server:8003/mcp"
     depends_on:
@@ -88,6 +114,8 @@ services:
       code-review-agent:
         condition: service_healthy
       security-agent:
+        condition: service_healthy
+      guidelines-agent:
         condition: service_healthy
     command: ["uvicorn", "pr_intelligence.orchestrator.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
     healthcheck:

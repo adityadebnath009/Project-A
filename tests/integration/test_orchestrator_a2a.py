@@ -283,7 +283,7 @@ async def test_delegation_handles_crash_timeout_and_invalid_artifact_without_los
         assert len(discovered) == 4
         assert unavailable == []
 
-        records, reviews = await delegate_reviews(
+        records, reviews, _ = await delegate_reviews(
             discovered,
             _sample_task_input(),
             timeout_seconds=0.15,
@@ -334,7 +334,7 @@ async def test_full_concurrent_happy_path_both_specialists() -> None:
         )
         assert len(discovered) == 2 and unavailable == []
 
-        records, reviews = await delegate_reviews(
+        records, reviews, _ = await delegate_reviews(
             discovered,
             _sample_task_input(),
             timeout_seconds=5.0,

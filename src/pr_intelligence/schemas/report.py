@@ -3,7 +3,7 @@ from enum import Enum
 from pydantic import BaseModel, Field
 
 from pr_intelligence.schemas.pr import PRMetadata
-from pr_intelligence.schemas.review import Finding
+from pr_intelligence.schemas.review import Finding, GuidelinesResult
 
 
 class AgentStatus(str, Enum):
@@ -46,6 +46,7 @@ class ReviewReport(BaseModel):
     pr_metadata: PRMetadata
     overall_status: str
     summary: str
+    guidelines: GuidelinesResult | None = None
     findings: list[Finding] = Field(default_factory=list)
     severity_counts: dict[str, int] = Field(default_factory=dict)
     trace: ExecutionTrace

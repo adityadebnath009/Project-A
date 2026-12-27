@@ -14,14 +14,35 @@ import {
   overallStatusClass,
   shortId,
 } from "../lib/format";
-import type { ReviewReport, Severity } from "../types/report";
+import type { GuidelineStatus, ReviewReport, Severity } from "../types/report";
 
 interface ReviewResultsProps {
   report: ReviewReport;
 }
 
-type ActiveTab = "findings" | "markdown" | "json";
+type ActiveTab = "findings" | "markdown" | "json" | "guidelines";
 type SeverityFilter = "all" | Severity;
+
+const GUIDELINE_STATUS_META: Record<
+  GuidelineStatus,
+  { label: string; textClass: string; borderClass: string }
+> = {
+  pass: {
+    label: "[pass]",
+    textClass: "text-[#4ade80]",
+    borderClass: "border-l-[#4ade80]",
+  },
+  fail: {
+    label: "[fail]",
+    textClass: "text-[#f87171]",
+    borderClass: "border-l-[#f87171]",
+  },
+  unknown: {
+    label: "[unknown]",
+    textClass: "text-[#fbbf24]",
+    borderClass: "border-l-[#fbbf24]",
+  },
+};
 
 export function ReviewResults({ report }: ReviewResultsProps) {
   const [activeTab, setActiveTab] = useState<ActiveTab>("findings");
@@ -29,7 +50,21 @@ export function ReviewResults({ report }: ReviewResultsProps) {
   const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [copiedKey, setCopiedKey] = useState<"md" | "json" | null>(null);
 
-  const { pr_metadata: meta, trace, findings, severity_counts: counts } = report;
+  const {
+    pr_metadata: meta,
+    trace,
+    findings,
+    guidelines,
+    severity_counts: counts,
+  } = report;
+
+  const guidelineCounts = useMemo(() => {
+    const tally = { pass: 0, fail: 0, unknown: 0 };
+    for (const check of guidelines?.checks ?? []) {
+      tally[check.status] += 1;
+    }
+    return tally;
+  }, [guidelines]);
 
   const filteredFindings = useMemo(() => {
     const indexed = findings.map((finding, idx) => ({ finding, idx }));
@@ -215,12 +250,20 @@ export function ReviewResults({ report }: ReviewResultsProps) {
 
       {/* 3. Terminal Tab & Filter Bar */}
       <section className="flex flex-col justify-between gap-4 border-b border-hairline pb-3 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-6" role="tablist">
+        <div className="flex flex-wrap items-center gap-6" role="tablist">
           {(
             [
               { id: "findings", label: `[1] findings (${findings.length})` },
               { id: "markdown", label: "[2] markdown" },
               { id: "json", label: "[3] json" },
+              ...(guidelines
+                ? [
+                    {
+                      id: "guidelines" as const,
+                      label: `[4] guidelines (${guidelines.checks.length})`,
+                    },
+                  ]
+                : []),
             ] as const
           ).map((tab) => {
             const isActive = activeTab === tab.id;
@@ -511,6 +554,114 @@ export function ReviewResults({ report }: ReviewResultsProps) {
           <pre className="font-label max-h-[640px] overflow-auto bg-[#0f0f0f] p-6 text-[13px] leading-relaxed text-[#90949c]">
             {jsonPayload}
           </pre>
+        </section>
+      ) : null}
+
+      {/* Tab 4: Contribution Guidelines */}
+      {activeTab === "guidelines" && guidelines ? (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-hairline bg-[#17181a] px-5 py-4">
+            <div className="space-y-1">
+              <div className="font-label text-xs text-[#90949c]">
+                {guidelines.found ? (
+                  <>
+                    source:{" "}
+                    <span className="text-[#f2f3f5]">
+                      {guidelines.file_path}
+                    </span>
+                    {guidelines.ref_used ? (
+                      <>
+                        {" "}
+                        @{" "}
+                        <span className="text-[#dafa9c]">
+                          {guidelines.ref_used}
+                        </span>
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  <span>contribution guidelines not found</span>
+                )}
+              </div>
+              <p className="font-body text-sm text-[#f2f3f5]">
+                {guidelines.summary}
+              </p>
+            </div>
+            {guidelines.found ? (
+              <div className="font-label flex flex-wrap items-center gap-3 text-xs">
+                <span className="text-[#4ade80]">
+                  pass:{guidelineCounts.pass}
+                </span>
+                <span className="text-[#f87171]">
+                  fail:{guidelineCounts.fail}
+                </span>
+                <span className="text-[#fbbf24]">
+                  unknown:{guidelineCounts.unknown}
+                </span>
+                {guidelines.dropped_unverified_count > 0 ? (
+                  <span className="text-[#90949c]">
+                    dropped:{guidelines.dropped_unverified_count}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          {guidelines.found && guidelines.checks.length > 0 ? (
+            <div className="space-y-3">
+              {guidelines.checks.map((check, idx) => {
+                const statusMeta = GUIDELINE_STATUS_META[check.status];
+                return (
+                  <div
+                    key={`${check.rule}-${idx}`}
+                    className={`space-y-3 rounded-[6px] border border-hairline border-l-2 bg-[#17181a] p-5 ${statusMeta.borderClass}`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h3 className="font-body text-base font-medium text-[#f2f3f5]">
+                        {check.rule}
+                      </h3>
+                      <div className="font-label flex shrink-0 items-center gap-2 text-xs">
+                        <span className={statusMeta.textClass}>
+                          {statusMeta.label}
+                        </span>
+                        {check.verified ? (
+                          <span className="text-[#4ade80]">[✓ quoted]</span>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-[4px] border border-hairline bg-[#0f0f0f] p-3">
+                      <div className="font-label mb-1 text-[11px] text-[#90949c]">
+                        guideline quote (verbatim from {guidelines.file_path})
+                      </div>
+                      <code className="font-label whitespace-pre-wrap text-xs leading-relaxed text-[#f2f3f5]">
+                        {check.guideline_quote}
+                      </code>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div>
+                        <div className="font-label mb-1 text-[11px] text-[#90949c]">
+                          evidence
+                        </div>
+                        <p className="font-label text-xs leading-relaxed text-[#f2f3f5]">
+                          {check.evidence}
+                        </p>
+                      </div>
+                      <div>
+                        <div className="font-label mb-1 text-[11px] text-[#90949c]">
+                          note
+                        </div>
+                        <p className="font-body text-sm leading-relaxed text-[#90949c]">
+                          {check.note}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
         </section>
       ) : null}
     </div>

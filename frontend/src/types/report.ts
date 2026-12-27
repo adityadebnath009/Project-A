@@ -60,11 +60,33 @@ export interface ExecutionTrace {
   agents: AgentExecutionRecord[];
 }
 
+export type GuidelineStatus = "pass" | "fail" | "unknown";
+
+export interface GuidelineCheck {
+  rule: string;
+  status: GuidelineStatus;
+  guideline_quote: string;
+  evidence: string;
+  note: string;
+  verified: boolean;
+}
+
+export interface GuidelinesResult {
+  agent: string;
+  found: boolean;
+  file_path: string | null;
+  ref_used: string | null;
+  summary: string;
+  checks: GuidelineCheck[];
+  dropped_unverified_count: number;
+}
+
 export interface ReviewReport {
   pr_metadata: PRMetadata;
   overall_status: OverallStatus | string;
   summary: string;
   findings: Finding[];
+  guidelines?: GuidelinesResult | null;
   severity_counts: Partial<Record<Severity, number>> & Record<string, number>;
   trace: ExecutionTrace;
   markdown_report: string;

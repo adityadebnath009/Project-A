@@ -12,7 +12,12 @@ from pydantic import ValidationError
 from pr_intelligence.logging import get_logger, log_event
 from pr_intelligence.orchestrator.discovery import DiscoveredAgent
 from pr_intelligence.schemas.report import AgentExecutionRecord, AgentStatus
-from pr_intelligence.schemas.review import AgentReviewResult, ReviewTaskInput
+from pr_intelligence.schemas.review import (
+    AgentReviewResult,
+    GuidelinesResult,
+    GuidelineStatus,
+    ReviewTaskInput,
+)
 
 
 def _extract_task(event):
@@ -34,10 +39,12 @@ async def _invoke_one(
     task_input: ReviewTaskInput,
     timeout_seconds: float,
     httpx_client: httpx.AsyncClient | None = None,
-) -> tuple[AgentExecutionRecord, AgentReviewResult | None]:
+) -> tuple[AgentExecutionRecord, AgentReviewResult | GuidelinesResult | None]:
     start = time.perf_counter()
+    is_guidelines = "guidelines-check" in agent.skills
+    expected_schema = "GuidelinesResult" if is_guidelines else "AgentReviewResult"
 
-    async def _call() -> AgentReviewResult:
+    async def _call() -> AgentReviewResult | GuidelinesResult:
         req = SendMessageRequest(
             message=Message(
                 message_id=str(uuid.uuid4()),
@@ -68,24 +75,43 @@ async def _invoke_one(
             raise ValueError("Agent completed without returning an artifact.")
 
         artifact_text = task.artifacts[0].parts[0].text
+        if is_guidelines:
+            return GuidelinesResult.model_validate_json(artifact_text)
         return AgentReviewResult.model_validate_json(artifact_text)
 
     try:
-        review = await asyncio.wait_for(_call(), timeout=timeout_seconds)
+        result = await asyncio.wait_for(_call(), timeout=timeout_seconds)
         latency_ms = round((time.perf_counter() - start) * 1000, 1)
-        record = AgentExecutionRecord(
-            agent_name=review.agent,
-            base_url=agent.base_url,
-            card_url=agent.card_url,
-            skills=agent.skills,
-            status=AgentStatus.COMPLETED,
-            latency_ms=latency_ms,
-            summary=review.summary,
-            findings_count=len(review.findings),
-            dropped_unverified_count=review.dropped_unverified_count,
-            files_inspected=review.files_inspected,
-        )
-        return record, review
+        if isinstance(result, GuidelinesResult):
+            failed_checks = sum(
+                1 for check in result.checks if check.status == GuidelineStatus.FAIL
+            )
+            record = AgentExecutionRecord(
+                agent_name=result.agent,
+                base_url=agent.base_url,
+                card_url=agent.card_url,
+                skills=agent.skills,
+                status=AgentStatus.COMPLETED,
+                latency_ms=latency_ms,
+                summary=result.summary,
+                findings_count=failed_checks,
+                dropped_unverified_count=result.dropped_unverified_count,
+                files_inspected=[result.file_path] if result.file_path else [],
+            )
+        else:
+            record = AgentExecutionRecord(
+                agent_name=result.agent,
+                base_url=agent.base_url,
+                card_url=agent.card_url,
+                skills=agent.skills,
+                status=AgentStatus.COMPLETED,
+                latency_ms=latency_ms,
+                summary=result.summary,
+                findings_count=len(result.findings),
+                dropped_unverified_count=result.dropped_unverified_count,
+                files_inspected=result.files_inspected,
+            )
+        return record, result
     except TimeoutError:
         latency_ms = round((time.perf_counter() - start) * 1000, 1)
         return (
@@ -110,7 +136,7 @@ async def _invoke_one(
                 skills=agent.skills,
                 status=AgentStatus.FAILED,
                 latency_ms=latency_ms,
-                error=f"Invalid AgentReviewResult artifact: {exc}",
+                error=f"Invalid {expected_schema} artifact: {exc}",
             ),
             None,
         )
@@ -135,7 +161,11 @@ async def delegate_reviews(
     task_input: ReviewTaskInput,
     timeout_seconds: float = 60.0,
     httpx_clients: dict[str, httpx.AsyncClient] | None = None,
-) -> tuple[list[AgentExecutionRecord], list[AgentReviewResult]]:
+) -> tuple[
+    list[AgentExecutionRecord],
+    list[AgentReviewResult],
+    GuidelinesResult | None,
+]:
     """Delegate review tasks concurrently to all discovered specialist agents."""
     logger = get_logger("orchestrator")
     tasks = [
@@ -151,10 +181,13 @@ async def delegate_reviews(
 
     records: list[AgentExecutionRecord] = []
     reviews: list[AgentReviewResult] = []
-    for record, review in outcomes:
+    guidelines: GuidelinesResult | None = None
+    for record, outcome in outcomes:
         records.append(record)
-        if review is not None:
-            reviews.append(review)
+        if isinstance(outcome, GuidelinesResult):
+            guidelines = outcome
+        elif outcome is not None:
+            reviews.append(outcome)
         log_event(
             logger,
             "agent_delegation_finished",
@@ -166,4 +199,4 @@ async def delegate_reviews(
             error=record.error,
         )
 
-    return records, reviews
+    return records, reviews, guidelines

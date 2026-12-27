@@ -61,14 +61,14 @@ async def review_pr(pr_url:str,
         diff=diff,
     )
     if discovered:
-        records, reviews = await delegate_reviews(
+        records, reviews, guidelines = await delegate_reviews(
             discovered,
             task_input=task_input,
             timeout_seconds=resolved_settings.agent_timeout_seconds,
             httpx_clients=httpx_clients,
         )
     else:
-        records, reviews = [], []
+        records, reviews, guidelines = [], [], None
     total_duration_ms = round((time.perf_counter() - start) * 1000, 1)
     trace = ExecutionTrace(
         trace_id=trace_id,
@@ -86,6 +86,7 @@ async def review_pr(pr_url:str,
         metadata=metadata,
         trace=trace,
         reviews=reviews,
+        guidelines=guidelines,
     )
     log_event(
         logger,

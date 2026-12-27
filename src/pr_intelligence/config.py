@@ -31,10 +31,14 @@ class Settings(BaseSettings):
     security_port: int = Field(default=8002, gt=0, lt=65535)
     security_public_url: str = "http://127.0.0.1:8002"
 
+    guidelines_host: str = "127.0.0.1"
+    guidelines_port: int = Field(default=8004, gt=0, lt=65535)
+    guidelines_public_url: str = "http://127.0.0.1:8004"
+
 
     orchestrator_host: str = "127.0.0.1"
     orchestrator_port: int = Field(default=8000, gt=0, le=65535)
-    specialist_agent_urls: str = "http://127.0.0.1:8001,http://127.0.0.1:8002"
+    specialist_agent_urls: str = "http://127.0.0.1:8001,http://127.0.0.1:8002,http://127.0.0.1:8004"
     agent_timeout_seconds: float = Field(default=60.0, gt=0)
     
     

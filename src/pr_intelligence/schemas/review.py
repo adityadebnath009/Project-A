@@ -15,7 +15,10 @@ class Severity(str, Enum):
     LOW = "low"
     INFORMATIONAL = "informational"
 
-
+class GuidelineStatus(str, Enum):
+    PASS = "pass"
+    FAIL = "fail"
+    UNKNOWN = "unknown"
 class _FindingFields(BaseModel):
     title: str
     severity: Severity
@@ -74,3 +77,30 @@ class AgentReviewResult(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
     files_inspected: list[str] = Field(default_factory=list)
     dropped_unverified_count: int = Field(default=0, ge=0)
+
+class RawGuidelineCheck(BaseModel):
+    rule: str
+    status: GuidelineStatus
+    guideline_quote: str
+    evidence: str
+    note: str
+
+class GuidelineCheck(RawGuidelineCheck):
+    verified: bool = False
+
+class RawGuidelinesEvaluation(BaseModel):
+    summary: str
+    checks: list[RawGuidelineCheck] = Field(default_factory=list)
+
+class GuidelinesResult(BaseModel):
+    agent: str = "guidelines-agent"
+    found: bool
+    file_path: str | None = None
+    ref_used: str | None = None
+    summary: str
+    checks: list[GuidelineCheck] = Field(default_factory=list)
+    dropped_unverified_count: int = Field(default = 0, ge=0)
+
+
+
+

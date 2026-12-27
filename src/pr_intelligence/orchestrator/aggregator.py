@@ -9,7 +9,12 @@ from pr_intelligence.schemas.report import (
     ExecutionTrace,
     ReviewReport,
 )
-from pr_intelligence.schemas.review import AgentReviewResult, Finding, Severity
+from pr_intelligence.schemas.review import (
+    AgentReviewResult,
+    Finding,
+    GuidelinesResult,
+    Severity,
+)
 
 SEVERITY_ORDER: tuple[Severity, ...] = (
     Severity.CRITICAL,
@@ -177,6 +182,7 @@ def render_markdown_report(
     findings: list[Finding],
     severity_counts: dict[str, int],
     trace: ExecutionTrace,
+    guidelines: GuidelinesResult | None = None,
 ) -> str:
     """Render a portfolio-ready Markdown review report."""
     lines: list[str] = [
@@ -228,6 +234,32 @@ def render_markdown_report(
             f"{rec.findings_count} | {rec.dropped_unverified_count} | {err or '—'} |"
         )
 
+    if guidelines is not None:
+        lines.extend(["", "## Contribution Guidelines", ""])
+        if not guidelines.found:
+            lines.append(guidelines.summary)
+        else:
+            ref_info = f" (`{guidelines.ref_used}`)" if guidelines.ref_used else ""
+            lines.append(f"**Source:** `{guidelines.file_path}`{ref_info}  ")
+            lines.append(guidelines.summary)
+            lines.append("")
+            if not guidelines.checks:
+                lines.append("No verifiable contribution rules extracted.")
+            else:
+                lines.extend(
+                    [
+                        "| Rule | Status | Evidence | Note |",
+                        "| --- | --- | --- | --- |",
+                    ]
+                )
+                for check in guidelines.checks:
+                    rule = check.rule.replace("\n", " ").replace("|", "/")
+                    evidence = check.evidence.replace("\n", " ").replace("|", "/")
+                    note = check.note.replace("\n", " ").replace("|", "/")
+                    lines.append(
+                        f"| {rule} | `{check.status.value}` | {evidence} | {note} |"
+                    )
+
     lines.extend(["", "## Findings", ""])
     if not findings:
         lines.append("No verified findings reported by completed agents.")
@@ -256,12 +288,12 @@ def render_markdown_report(
                     ]
                 )
 
-    lines.extend(
-        [
-            "---",
-            "*Read-only automated review report. Does not run tests, check CI, or validate contribution guidelines.*",
-        ]
+    disclaimer = (
+        "*Read-only automated review report. Checks contribution guidelines from the base branch. Does not run tests or check CI.*"
+        if guidelines is not None and guidelines.found
+        else "*Read-only automated review report. Does not run tests, check CI, or validate contribution guidelines.*"
     )
+    lines.extend(["---", disclaimer])
     return "\n".join(lines)
 
 
@@ -270,6 +302,7 @@ def build_review_report(
     metadata: PRMetadata,
     trace: ExecutionTrace,
     reviews: list[AgentReviewResult],
+    guidelines: GuidelinesResult | None = None,
 ) -> ReviewReport:
     """Assemble the final consolidated ReviewReport."""
     findings = deduplicate_findings(reviews)
@@ -283,11 +316,13 @@ def build_review_report(
         findings=findings,
         severity_counts=severity_counts,
         trace=trace,
+        guidelines=guidelines,
     )
     return ReviewReport(
         pr_metadata=metadata,
         overall_status=overall_status,
         summary=summary,
+        guidelines=guidelines,
         findings=findings,
         severity_counts=severity_counts,
         trace=trace,

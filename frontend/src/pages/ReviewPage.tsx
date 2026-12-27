@@ -139,8 +139,9 @@ export function ReviewPage({ onResultsChange, resetSignal }: ReviewPageProps) {
         <footer className="w-full border-t border-hairline bg-[#0f0f0f] py-6">
           <div className="mx-auto max-w-[1280px] px-6 lg:px-20">
             <p className="font-label text-xs text-[#90949c]">
-              // read-only automated review. does not run tests, check ci, or
-              validate contribution guidelines.
+              {report.guidelines?.found
+                ? "// read-only automated review. checks contribution guidelines from the base branch. does not run tests or check ci."
+                : "// read-only automated review. does not run tests, check ci, or validate contribution guidelines."}
             </p>
           </div>
         </footer>
